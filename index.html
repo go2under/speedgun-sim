@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>スピードガン設置位置・コサイン誤差シミュレーター</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --green: #16a34a;
+      --green-bg: #dcfce7;
+      --amber: #d97706;
+      --amber-bg: #fef3c7;
+      --red: #dc2626;
+      --red-bg: #fee2e2;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 16px;
+    }
+
+    .container {
+      max-width: 760px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    h1 {
+      font-size: 1.2rem;
+      font-weight: 700;
+    }
+
+    .badge {
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .badge.good { background: var(--green-bg); color: var(--green); }
+    .badge.warn { background: var(--amber-bg); color: var(--amber); }
+    .badge.bad  { background: var(--red-bg);   color: var(--red); }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+
+    /* 数値パネル */
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    .metric {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 8px;
+      text-align: center;
+    }
+
+    .metric-label {
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-bottom: 2px;
+    }
+
+    .metric-value {
+      font-size: 1.25rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .metric-sub {
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    /* 俯瞰図キャンバス */
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      min-height: 240px;
+      background: #fafcff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      touch-action: none; /* スマホでのドラッグ時に画面スクロールを防止 */
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+    canvas:active {
+      cursor: grabbing;
+    }
+
+    .canvas-hint {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 6px;
+      text-align: right;
+    }
+
+    /* スライダー */
+    .controls {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .control-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .control-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 0.9rem;
+    }
+
+    .control-name {
+      font-weight: 600;
+    }
+
+    .control-val {
+      font-weight: 700;
+      color: var(--primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      height: 6px;
+      border-radius: 4px;
+      background: #cbd5e1;
+      outline: none;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--primary);
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+      cursor: pointer;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--primary);
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+      cursor: pointer;
+    }
+
+    .formula-note {
+      font-size: 0.78rem;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 6px;
+      padding-top: 4px;
+      border-top: 1px dashed var(--border);
+    }
+
+    @media (max-width: 560px) {
+      body { padding: 10px; }
+      .metrics { grid-template-columns: repeat(2, 1fr); }
+      .canvas-wrap { aspect-ratio: 4 / 3; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>スピードガン設置位置シミュレーター</h1>
+      <span id="statusBadge" class="badge warn">注意・補正検討</span>
+    </header>
+
+    <!-- 数値サマリー -->
+    <div class="card">
+      <div class="metrics">
+        <div class="metric">
+          <div class="metric-label">測定値 (表示速度)</div>
+          <div class="metric-value" id="valMeasured">58.2</div>
+          <div class="metric-sub" id="valDiff">-1.8 km/h</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">コサイン誤差率</div>
+          <div class="metric-value" id="valError">3.0%</div>
+          <div class="metric-sub" id="valCos">cosθ = 0.970</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">測定角度 θ</div>
+          <div class="metric-value" id="valTheta">14.0°</div>
+          <div class="metric-sub" id="valRatio">距離比 x/d = 4.0</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">直線距離 r</div>
+          <div class="metric-value" id="valDist">20.6 m</div>
+          <div class="metric-sub">ガン〜対象</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 俯瞰図 -->
+    <div class="card">
+      <div class="canvas-wrap">
+        <canvas id="simCanvas"></canvas>
+      </div>
+      <div class="canvas-hint">※ 図の「対象」または「スピードガン」をドラッグしても動かせます</div>
+    </div>
+
+    <!-- スライダー操作 -->
+    <div class="card controls">
+      <div class="control-row">
+        <div class="control-header">
+          <span class="control-name">横ずれ距離 d（進路からのオフセット）</span>
+          <span class="control-val"><span id="lblD">5.0</span> m</span>
+        </div>
+        <input type="range" id="sliderD" min="0" max="20" step="0.5" value="5" />
+      </div>
+
+      <div class="control-row">
+        <div class="control-header">
+          <span class="control-name">対象までの距離 x（最接近点から）</span>
+          <span class="control-val"><span id="lblX">20.0</span> m</span>
+        </div>
+        <input type="range" id="sliderX" min="0" max="50" step="0.5" value="20" />
+      </div>
+
+      <div class="control-row">
+        <div class="control-header">
+          <span class="control-name">対象の真の速度 v</span>
+          <span class="control-val"><span id="lblV">60</span> km/h</span>
+        </div>
+        <input type="range" id="sliderV" min="10" max="150" step="5" value="60" />
+      </div>
+
+      <div class="formula-note">
+        <span>計算式: v_meas = v × cosθ = v × x / √(x² + d²)</span>
+        <span>目安: 誤差1.5%以内なら x ≥ 5.7d</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const sliderD = document.getElementById('sliderD');
+    const sliderX = document.getElementById('sliderX');
+    const sliderV = document.getElementById('sliderV');
+
+    const lblD = document.getElementById('lblD');
+    const lblX = document.getElementById('lblX');
+    const lblV = document.getElementById('lblV');
+
+    const valMeasured = document.getElementById('valMeasured');
+    const valDiff = document.getElementById('valDiff');
+    const valError = document.getElementById('valError');
+    const valCos = document.getElementById('valCos');
+    const valTheta = document.getElementById('valTheta');
+    const valRatio = document.getElementById('valRatio');
+    const valDist = document.getElementById('valDist');
+    const statusBadge = document.getElementById('statusBadge');
+
+    // 状態
+    let state = {
+      d: 5.0,
+      x: 20.0,
+      v: 60
+    };
+
+    // 座標変換パラメータ（描画時に更新）
+    let geom = {
+      originX: 0,
+      originY: 0,
+      scale: 1,
+      gunPx: { x: 0, y: 0 },
+      targetPx: { x: 0, y: 0 }
+    };
+
+    let dragging = null; // 'gun' | 'target' | null
+
+    function compute() {
+      const { d, x, v } = state;
+      const r = Math.hypot(x, d);
+      const thetaRad = (x === 0 && d === 0) ? 0 : Math.atan2(d, x);
+      const thetaDeg = thetaRad * 180 / Math.PI;
+      const cosTheta = r === 0 ? 1 : x / r;
+      const measured = v * cosTheta;
+      const errorPct = (1 - cosTheta) * 100;
+      const diff = v - measured;
+      const ratio = d === 0 ? Infinity : x / d;
+
+      return { r, thetaRad, thetaDeg, cosTheta, measured, errorPct, diff, ratio };
+    }
+
+    function updateUI() {
+      const res = compute();
+
+      lblD.textContent = state.d.toFixed(1);
+      lblX.textContent = state.x.toFixed(1);
+      lblV.textContent = state.v;
+
+      valMeasured.textContent = res.measured.toFixed(1) + ' km/h';
+      valDiff.textContent = `-${res.diff.toFixed(1)} km/h`;
+      valError.textContent = res.errorPct.toFixed(1) + '%';
+      valCos.textContent = `cosθ = ${res.cosTheta.toFixed(3)}`;
+      valTheta.textContent = res.thetaDeg.toFixed(1) + '°';
+      valRatio.textContent = res.ratio === Infinity ? '距離比 x/d = ∞' : `距離比 x/d = ${res.ratio.toFixed(1)}`;
+      valDist.textContent = res.r.toFixed(1) + ' m';
+
+      // ステータス判定
+      if (res.errorPct <= 1.5) {
+        statusBadge.textContent = '高精度（推奨範囲）';
+        statusBadge.className = 'badge good';
+        valError.style.color = 'var(--green)';
+      } else if (res.errorPct <= 10.0) {
+        statusBadge.textContent = '注意・補正検討';
+        statusBadge.className = 'badge warn';
+        valError.style.color = 'var(--amber)';
+      } else {
+        statusBadge.textContent = '大幅な過小評価';
+        statusBadge.className = 'badge bad';
+        valError.style.color = 'var(--red)';
+      }
+
+      draw(res);
+    }
+
+    function drawArrow(x1, y1, x2, y2, color, width = 2.5, headLen = 9) {
+      const angle = Math.atan2(y2 - y1, x2 - x1);
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 6), y2 - headLen * Math.sin(angle - Math.PI / 6));
+      ctx.lineTo(x2 - headLen * Math.cos(angle + Math.PI / 6), y2 - headLen * Math.sin(angle + Math.PI / 6));
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function draw(res) {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.scale(dpr, dpr);
+
+      const W = rect.width;
+      const H = rect.height;
+      ctx.clearRect(0, 0, W, H);
+
+      // レイアウト設定（最大 x=50m, d=20m が余裕をもって収まるスケール）
+      const padLeft = 48;
+      const padRight = 36;
+      const padTop = 34;
+      const padBottom = 38;
+
+      const scaleX = (W - padLeft - padRight) / 54;
+      const scaleY = (H - padTop - padBottom) / 24;
+      const scale = Math.min(scaleX, scaleY);
+
+      const originX = padLeft + 2 * scale; // 最接近点のX座標
+      const originY = padTop + 2.5 * scale; // 進路ラインのY座標
+
+      geom.originX = originX;
+      geom.originY = originY;
+      geom.scale = scale;
+
+      const gunX = originX;
+      const gunY = originY + state.d * scale;
+      const targetX = originX + state.x * scale;
+      const targetY = originY;
+
+      geom.gunPx = { x: gunX, y: gunY };
+      geom.targetPx = { x: targetX, y: targetY };
+
+      // 1. 背景グリッド（5m間隔）
+      ctx.save();
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1;
+      for (let m = 0; m <= 50; m += 5) {
+        const gx = originX + m * scale;
+        ctx.beginPath();
+        ctx.moveTo(gx, padTop - 10);
+        ctx.lineTo(gx, H - padBottom + 10);
+        ctx.stroke();
+      }
+      for (let m = 0; m <= 20; m += 5) {
+        const gy = originY + m * scale;
+        ctx.beginPath();
+        ctx.moveTo(padLeft - 10, gy);
+        ctx.lineTo(W - padRight + 10, gy);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 2. 対象の進路ライン
+      ctx.save();
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(padLeft - 16, originY);
+      ctx.lineTo(W - padRight + 16, originY);
+      ctx.stroke();
+      ctx.restore();
+
+      // 最接近点マーク
+      ctx.save();
+      ctx.fillStyle = '#64748b';
+      ctx.beginPath();
+      ctx.arc(originX, originY, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = '11px sans-serif';
+      ctx.fillText('最接近点', originX - 22, originY - 10);
+      ctx.restore();
+
+      // 3. 直角三角形の辺（d, x）
+      ctx.save();
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1.5;
+      // 横ずれ d
+      ctx.beginPath();
+      ctx.moveTo(originX, originY);
+      ctx.lineTo(gunX, gunY);
+      ctx.stroke();
+
+      // 距離 x
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(originX, originY);
+      ctx.lineTo(targetX, targetY);
+      ctx.stroke();
+      ctx.restore();
+
+      // 4. 視線（電波の照射ライン r）
+      const lineColor = res.errorPct <= 1.5 ? '#16a34a' : (res.errorPct <= 10 ? '#d97706' : '#dc2626');
+      ctx.save();
+      ctx.strokeStyle = lineColor;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(gunX, gunY);
+      ctx.lineTo(targetX, targetY);
+      ctx.stroke();
+      ctx.restore();
+
+      // 5. 角度 θ の扇形（対象側）
+      if (res.r > 0.1 && state.d > 0.1) {
+        const arcR = Math.min(34, res.r * scale * 0.45);
+        const startAngle = Math.PI - res.thetaRad;
+        const endAngle = Math.PI;
+        ctx.save();
+        ctx.fillStyle = lineColor + '28';
+        ctx.strokeStyle = lineColor;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(targetX, targetY);
+        ctx.arc(targetX, targetY, arcR, startAngle, endAngle);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // 角度ラベル
+        ctx.save();
+        ctx.fillStyle = lineColor;
+        ctx.font = 'bold 12px sans-serif';
+        const midAngle = Math.PI - res.thetaRad / 2;
+        const lx = targetX + (arcR + 18) * Math.cos(midAngle);
+        const ly = targetY + (arcR + 18) * Math.sin(midAngle);
+        ctx.fillText(`θ=${res.thetaDeg.toFixed(1)}°`, lx - 24, ly + 4);
+        ctx.restore();
+      }
+
+      // 6. 速度ベクトル v（進行方向：左向き）と 視線成分 v cosθ
+      const vecLen = Math.max(26, Math.min(68, state.v * 0.45));
+      // 真の速度ベクトル v
+      drawArrow(targetX, targetY, targetX - vecLen, targetY, '#2563eb', 3, 8);
+      // 視線方向成分 v cosθ
+      if (res.r > 0.1) {
+        const ux = (gunX - targetX) / (res.r * scale);
+        const uy = (gunY - targetY) / (res.r * scale);
+        const projLen = vecLen * res.cosTheta;
+        if (projLen > 4) {
+          drawArrow(targetX, targetY, targetX + ux * projLen, targetY + uy * projLen, lineColor, 3, 8);
+        }
+      }
+
+      // 7. 辺のラベル
+      ctx.save();
+      ctx.fillStyle = '#334155';
+      ctx.font = 'bold 12px sans-serif';
+      if (state.d >= 1) {
+        ctx.fillText(`d=${state.d.toFixed(1)}m`, originX - 44, originY + (state.d * scale) / 2 + 4);
+      }
+      if (state.x >= 2) {
+        ctx.fillText(`x=${state.x.toFixed(1)}m`, originX + (state.x * scale) / 2 - 22, originY - 10);
+      }
+      ctx.restore();
+
+      // 8. 測定対象アイコン
+      ctx.save();
+      ctx.fillStyle = '#2563eb';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(targetX, targetY, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#1e293b';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText('対象', targetX - 12, targetY - 15);
+      ctx.restore();
+
+      // 9. スピードガンアイコン
+      ctx.save();
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(gunX, gunY, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText('スピードガン', gunX - 30, gunY + 24);
+      ctx.restore();
+    }
+
+    // ポインター（マウス＆タッチ）でのドラッグ操作
+    function getPointerPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top
+      };
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      const p = getPointerPos(e);
+      const distGun = Math.hypot(p.x - geom.gunPx.x, p.y - geom.gunPx.y);
+      const distTarget = Math.hypot(p.x - geom.targetPx.x, p.y - geom.targetPx.y);
+
+      if (distGun < 28 && distGun <= distTarget) {
+        dragging = 'gun';
+        canvas.setPointerCapture(e.pointerId);
+      } else if (distTarget < 28) {
+        dragging = 'target';
+        canvas.setPointerCapture(e.pointerId);
+      }
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const p = getPointerPos(e);
+
+      if (dragging === 'gun') {
+        let newD = (p.y - geom.originY) / geom.scale;
+        newD = Math.max(0, Math.min(20, Math.round(newD * 2) / 2));
+        state.d = newD;
+        sliderD.value = newD;
+      } else if (dragging === 'target') {
+        let newX = (p.x - geom.originX) / geom.scale;
+        newX = Math.max(0, Math.min(50, Math.round(newX * 2) / 2));
+        state.x = newX;
+        sliderX.value = newX;
+      }
+      updateUI();
+    });
+
+    canvas.addEventListener('pointerup', () => { dragging = null; });
+    canvas.addEventListener('pointercancel', () => { dragging = null; });
+
+    // スライダーイベント
+    sliderD.addEventListener('input', (e) => { state.d = parseFloat(e.target.value); updateUI(); });
+    sliderX.addEventListener('input', (e) => { state.x = parseFloat(e.target.value); updateUI(); });
+    sliderV.addEventListener('input', (e) => { state.v = parseFloat(e.target.value); updateUI(); });
+
+    window.addEventListener('resize', updateUI);
+
+    // 初期描画
+    updateUI();
+  </script>
+</body>
+</html>
